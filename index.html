@@ -1,0 +1,266 @@
+import math
+import random
+import sys
+import pygame
+
+WIDTH, HEIGHT = 720, 900
+FPS = 30
+DURATION = 10.0
+
+BG_COLOR = (8, 8, 12)
+GLYPHS = "@#%*+=:-."
+
+
+def ease_out_cubic(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return 1.0 - (1.0 - t) ** 3
+
+
+def ease_in_out_sine(t: float) -> float:
+    t = max(0.0, min(1.0, t))
+    return -(math.cos(math.pi * t) - 1.0) / 2.0
+
+
+def build_bouquet_surface(w: int, h: int) -> pygame.Surface:
+    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    rng = random.Random(42)
+
+    tie_x, tie_y = w * 0.5, h * 0.73
+
+    # Stems curving down from flower heads to bouquet tie and lower stems
+    stems = [
+        ((w * 0.52, h * 0.22), (w * 0.48, h * 0.48), (tie_x, tie_y), (w * 0.43, h * 0.90), 8),
+        ((w * 0.34, h * 0.41), (w * 0.41, h * 0.56), (tie_x, tie_y), (w * 0.49, h * 0.91), 7),
+        ((w * 0.58, h * 0.52), (w * 0.54, h * 0.62), (tie_x, tie_y), (w * 0.56, h * 0.89), 7),
+        ((w * 0.24, h * 0.35), (w * 0.36, h * 0.52), (tie_x, tie_y), (w * 0.46, h * 0.88), 5),
+        ((w * 0.72, h * 0.36), (w * 0.61, h * 0.53), (tie_x, tie_y), (w * 0.53, h * 0.88), 5),
+        ((w * 0.22, h * 0.56), (w * 0.35, h * 0.64), (tie_x, tie_y), (w * 0.50, h * 0.92), 5),
+        ((w * 0.75, h * 0.54), (w * 0.62, h * 0.63), (tie_x, tie_y), (w * 0.52, h * 0.92), 5),
+    ]
+
+    for p0, p1, p2, p3, thickness in stems:
+        steps = 140
+        for i in range(steps + 1):
+            t = i / steps
+            inv = 1.0 - t
+            x = (
+                inv**3 * p0[0]
+                + 3 * inv**2 * t * p1[0]
+                + 3 * inv * t**2 * p2[0]
+                + t**3 * p3[0]
+            )
+            y = (
+                inv**3 * p0[1]
+                + 3 * inv**2 * t * p1[1]
+                + 3 * inv * t**2 * p2[1]
+                + t**3 * p3[1]
+            )
+            shade = int(65 + 55 * math.sin(t * math.pi))
+            pygame.draw.circle(surf, (42, shade + 35, 48, 230), (int(x), int(y)), thickness)
+
+    # Foliage leaves
+    leaves = [
+        (w * 0.39, h * 0.24, -0.7, 72, 24),
+        (w * 0.65, h * 0.25, 0.65, 78, 26),
+        (w * 0.23, h * 0.44, -0.85, 68, 22),
+        (w * 0.74, h * 0.45, 0.8, 70, 22),
+        (w * 0.45, h * 0.34, -0.45, 64, 20),
+        (w * 0.62, h * 0.36, 0.5, 64, 20),
+    ]
+    for lx, ly, ang, length, width in leaves:
+        for _ in range(260):
+            u = rng.uniform(0.0, 1.0)
+            v = rng.uniform(-1.0, 1.0) * math.sin(u * math.pi)
+            px = u * length
+            py = v * width
+            rx = lx + px * math.cos(ang) - py * math.sin(ang)
+            ry = ly + px * math.sin(ang) + py * math.cos(ang)
+            g = rng.randint(95, 165)
+            pygame.draw.circle(surf, (rng.randint(35, 65), g, rng.randint(40, 75), 220), (int(rx), int(ry)), 2)
+
+    # Roses (layered spiral/cupped petals)
+    roses = [
+        (w * 0.52, h * 0.21, 96, (215, 115, 135)),
+        (w * 0.33, h * 0.41, 78, (205, 100, 122)),
+        (w * 0.58, h * 0.52, 62, (195, 92, 115)),
+    ]
+    for cx, cy, rad, base_col in roses:
+        for p in range(420):
+            ang = p * 2.3999632
+            r = rad * math.sqrt(p / 420.0)
+            # Petal wave modulation
+            wave = 0.78 + 0.22 * math.cos(ang * 5.0 + r * 0.06)
+            px = cx + r * wave * math.cos(ang)
+            py = cy + r * wave * 0.88 * math.sin(ang)
+            shade = 0.55 + 0.45 * (r / rad)
+            col = (
+                min(255, int(base_col[0] * shade)),
+                min(255, int(base_col[1] * shade * 0.85)),
+                min(255, int(base_col[2] * shade * 0.9)),
+                245,
+            )
+            pygame.draw.circle(surf, col, (int(px), int(py)), 3)
+
+    # Daisies
+    daisies = [
+        (w * 0.24, h * 0.34, 34),
+        (w * 0.72, h * 0.35, 36),
+        (w * 0.21, h * 0.56, 32),
+        (w * 0.75, h * 0.54, 32),
+        (w * 0.46, h * 0.46, 26),
+    ]
+    for dx, dy, drad in daisies:
+        num_petals = 14
+        for k in range(num_petals):
+            pang = (2 * math.pi * k) / num_petals
+            for step in range(18):
+                t = step / 18.0
+                dist = drad * (0.25 + 0.75 * t)
+                spread = math.sin(t * math.pi) * (drad * 0.16)
+                for side in (-1, 1):
+                    px = dx + dist * math.cos(pang) - side * spread * math.sin(pang)
+                    py = dy + dist * math.sin(pang) + side * spread * math.cos(pang)
+                    pygame.draw.circle(surf, (238, 232, 226, 235), (int(px), int(py)), 2)
+        for c in range(36):
+            ca = c * 2.3999632
+            cr = (drad * 0.24) * math.sqrt(c / 36.0)
+            pygame.draw.circle(
+                surf,
+                (235, 185, 65, 255),
+                (int(dx + cr * math.cos(ca)), int(dy + cr * math.sin(ca))),
+                2,
+            )
+
+    # Ribbon bow at tie
+    for side in (-1, 1):
+        for i in range(120):
+            t = i / 120.0
+            loop_ang = t * math.pi * 1.45
+            lx = tie_x + side * (16 + 52 * math.sin(loop_ang))
+            ly = tie_y + 18 * math.cos(loop_ang) - 8 * math.sin(t * math.pi)
+            pygame.draw.circle(surf, (218, 145, 162, 235), (int(lx), int(ly)), 2)
+
+        for i in range(90):
+            t = i / 90.0
+            tx = tie_x + side * (12 + 42 * t + 8 * math.sin(t * 7))
+            ty = tie_y + 6 + 76 * t
+            pygame.draw.circle(surf, (205, 128, 148, 230), (int(tx), int(ty)), 2)
+
+    return surf
+
+
+def render_ascii_overlay(
+    surf: pygame.Surface, font: pygame.font.Font, cell_w: int = 10, cell_h: int = 12
+) -> pygame.Surface:
+    overlay = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+    px_array = pygame.PixelArray(surf)
+
+    for y in range(0, HEIGHT, cell_h):
+        for x in range(0, WIDTH, cell_w):
+            r_sum = g_sum = b_sum = a_sum = count = 0
+            for yy in range(y, min(HEIGHT, y + cell_h), 2):
+                for xx in range(x, min(WIDTH, x + cell_w), 2):
+                    col = surf.unmap_rgb(px_array[xx, yy])
+                    if col.a > 20:
+                        r_sum += col.r
+                        g_sum += col.g
+                        b_sum += col.b
+                        a_sum += col.a
+                        count += 1
+            if count > 0:
+                r = r_sum // count
+                g = g_sum // count
+                b = b_sum // count
+                a = a_sum // count
+                lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+                idx = min(len(GLYPHS) - 1, int((1.0 - lum) * (len(GLYPHS) - 1)))
+                ch = GLYPHS[idx]
+                glyph_surf = font.render(ch, True, (r, g, b))
+                glyph_surf.set_alpha(min(255, a))
+                overlay.blit(glyph_surf, (x, y))
+
+    del px_array
+    return overlay
+
+
+def main() -> None:
+    pygame.init()
+    screen = pygame.display.set_mode((WIDTH, HEIGHT))
+    pygame.display.set_caption("ASCII Bouquet")
+    clock = pygame.time.Clock()
+    font = pygame.font.SysFont("monospace", 11, bold=True)
+
+    full_bouquet = build_bouquet_surface(WIDTH, HEIGHT)
+    ascii_bouquet = render_ascii_overlay(full_bouquet, font, cell_w=9, cell_h=11)
+
+    petals = [
+        {"x": WIDTH * 0.52, "y": HEIGHT * 0.24, "vx": -18, "vy": 38, "delay": 2.2, "size": 5},
+        {"x": WIDTH * 0.34, "y": HEIGHT * 0.42, "vx": -24, "vy": 44, "delay": 3.0, "size": 5},
+        {"x": WIDTH * 0.58, "y": HEIGHT * 0.53, "vx": 16, "vy": 40, "delay": 3.8, "size": 4},
+        {"x": WIDTH * 0.64, "y": HEIGHT * 0.30, "vx": 22, "vy": 36, "delay": 4.6, "size": 5},
+    ]
+
+    elapsed = 0.0
+    paused = False
+
+    while True:
+        dt = clock.tick(FPS) / 1000.0
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.quit()
+                sys.exit()
+            if event.type == pygame.KEYDOWN:
+                if event.key == pygame.K_ESCAPE:
+                    pygame.quit()
+                    sys.exit()
+                elif event.key == pygame.K_SPACE:
+                    paused = not paused
+                elif event.key == pygame.K_r:
+                    elapsed = 0.0
+
+        if not paused:
+            elapsed = (elapsed + dt) % DURATION
+
+        screen.fill(BG_COLOR)
+
+        # 1. Growing stems & foliage from bottom/center
+        grow_t = ease_out_cubic(elapsed / 3.2)
+        clip_h = int(HEIGHT * grow_t)
+        if clip_h > 0:
+            stem_rect = pygame.Rect(0, HEIGHT - clip_h, WIDTH, clip_h)
+            screen.blit(ascii_bouquet, (0, HEIGHT - clip_h), area=stem_rect)
+
+        # 2. Unfolding blooms in upper/middle bouquet area
+        bloom_t = ease_in_out_sine((elapsed - 1.4) / 3.0)
+        if bloom_t > 0.0:
+            bloom_area = pygame.Rect(0, int(HEIGHT * 0.08), WIDTH, int(HEIGHT * 0.56))
+            sub = ascii_bouquet.subsurface(bloom_area).copy()
+            scale = 0.35 + 0.65 * bloom_t
+            sw = max(1, int(sub.get_width() * scale))
+            sh = max(1, int(sub.get_height() * scale))
+            scaled = pygame.transform.smoothscale(sub, (sw, sh))
+            scaled.set_alpha(int(255 * bloom_t))
+            cx = bloom_area.centerx - sw // 2
+            cy = bloom_area.centery - sh // 2
+            screen.blit(scaled, (cx, cy))
+
+        # 3. Drifting petals
+        for p in petals:
+            pt = elapsed - p["delay"]
+            if pt > 0.0:
+                px = p["x"] + p["vx"] * pt + 14.0 * math.sin(pt * 2.4)
+                py = p["y"] + p["vy"] * pt
+                if py < HEIGHT + 20:
+                    alpha = max(0, min(255, int(255 * (1.0 - pt / 5.5))))
+                    petal_surf = pygame.Surface((p["size"] * 2, p["size"] * 2), pygame.SRCALPHA)
+                    pygame.draw.ellipse(
+                        petal_surf, (220, 125, 145, alpha), (0, 0, p["size"] * 2, p["size"])
+                    )
+                    rotated = pygame.transform.rotate(petal_surf, pt * 85.0)
+                    screen.blit(rotated, (int(px), int(py)))
+
+        pygame.display.flip()
+
+
+if __name__ == "__main__":
+    main()
